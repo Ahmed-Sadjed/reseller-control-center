@@ -1,6 +1,6 @@
 import logging
 from decimal import Decimal
-from django.db.models import Count, Sum, Q
+from django.db.models import Count, Sum, Q, Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.response import Response
@@ -271,7 +271,7 @@ class ManualProductDetailView(DashboardPaginationMixin, APIView):
 
         credentials = ManualProductCredential.objects.filter(
             product=product,
-        ).select_related('assigned_to').order_by('-created_at')
+        ).select_related('assigned_to', 'variant').order_by('-created_at')
 
         status_filter = request.query_params.get('status', '').strip()
         if status_filter:
@@ -556,7 +556,7 @@ class AdminProductListView(DashboardPaginationMixin, APIView):
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
-        products = Product.objects.select_related('category', 'provider')
+        products = Product.objects.select_related('category', 'provider').prefetch_related('variants')
 
         search = request.query_params.get('search', '').strip()
         if search:
@@ -676,7 +676,9 @@ class CategoryListView(APIView):
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
-        categories = Category.objects.all().order_by('sort_order', 'name')
+        categories = Category.objects.all().annotate(
+            product_count=Count('products'),
+        ).order_by('sort_order', 'name')
         serializer = CategorySerializer(categories, many=True)
         return Response(serializer.data)
 

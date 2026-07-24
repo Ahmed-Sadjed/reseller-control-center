@@ -4,7 +4,7 @@ from hashlib import md5
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Count, Q
 from django.shortcuts import get_object_or_404
 from django.contrib.postgres.search import SearchQuery, SearchRank
 from rest_framework import status
@@ -43,6 +43,12 @@ class LoginView(TokenObtainPairView):
 class RefreshView(TokenRefreshView):
     permission_classes = [AllowAny]
 
+    def post(self, request, *args, **kwargs):
+        refresh = request.data.get('refresh')
+        if not refresh or len(refresh.split('.')) != 3:
+            return Response({'detail': 'Token is invalid or expired'}, status=status.HTTP_401_UNAUTHORIZED)
+        return super().post(request, *args, **kwargs)
+
 
 class LogoutView(APIView):
     def post(self, request):
@@ -69,7 +75,9 @@ class CategoryListView(APIView):
         cached = cache.get(cache_key)
         if cached:
             return Response(cached)
-        categories = Category.objects.filter(is_active=True)
+        categories = Category.objects.filter(is_active=True).annotate(
+            product_count=Count('products', filter=Q(products__is_active=True)),
+        )
         serializer = CategorySerializer(categories, many=True)
         cache.set(cache_key, serializer.data, 300)
         return Response(serializer.data)

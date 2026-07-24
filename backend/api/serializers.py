@@ -25,7 +25,7 @@ class CategorySerializer(serializers.ModelSerializer):
                   'sort_order', 'product_count']
 
     def get_product_count(self, obj):
-        return obj.products.filter(is_active=True).count()
+        return getattr(obj, 'product_count', obj.products.filter(is_active=True).count())
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
