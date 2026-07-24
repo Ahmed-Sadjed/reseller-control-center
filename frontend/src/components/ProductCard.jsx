@@ -223,6 +223,10 @@ export default function ProductCard({ product, onError }) {
             src={product.thumbnail_url}
             alt={product.name}
             className="w-full h-full object-cover"
+            fetchpriority="high"
+            loading="eager"
+            width="400"
+            height="300"
           />
         </div>
       )}
