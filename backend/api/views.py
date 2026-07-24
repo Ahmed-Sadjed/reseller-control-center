@@ -90,8 +90,12 @@ class ProductListView(APIView):
         if cached:
             return Response(cached)
 
-        products = Product.objects.filter(is_active=True).select_related('category', 'provider').prefetch_related(
-            Prefetch('variants', queryset=ProductVariant.objects.filter(is_active=True), to_attr='active_variants')
+        products = Product.objects.filter(is_active=True).select_related('category', 'provider').annotate(
+            available_credentials=Count('manual_credentials', filter=Q(manual_credentials__status='available'), distinct=True),
+        ).prefetch_related(
+            Prefetch('variants', queryset=ProductVariant.objects.filter(is_active=True).annotate(
+                stock_count=Count('manual_credentials', filter=Q(manual_credentials__status='available'), distinct=True),
+            ), to_attr='active_variants'),
         )
 
         search = request.query_params.get('search', '').strip()

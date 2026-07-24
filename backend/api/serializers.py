@@ -1,7 +1,6 @@
 from decimal import Decimal
 from rest_framework import serializers
 from .models import CustomUser, Category, Product, ProductVariant, Order, Credential, CreditTransaction
-from dashboard.models import ManualProductCredential
 from .utils import decrypt_password, extract_base_url
 
 
@@ -45,9 +44,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
     def get_stock_count(self, obj):
         if not obj.product.is_manual:
             return None
-        return ManualProductCredential.objects.filter(
-            product=obj.product, variant=obj, status='available'
-        ).count()
+        return getattr(obj, 'stock_count', 0)
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -81,9 +78,7 @@ class ProductSerializer(serializers.ModelSerializer):
     def get_available_credentials(self, obj):
         if not obj.is_manual:
             return None
-        return ManualProductCredential.objects.filter(
-            product=obj, status=ManualProductCredential.Status.AVAILABLE
-        ).count()
+        return getattr(obj, 'available_credentials', 0)
 
 
 class PurchaseSerializer(serializers.Serializer):
