@@ -27,6 +27,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
+    'silk',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
     'django_rq',
@@ -43,6 +44,7 @@ MIDDLEWARE = [
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
+    'silk.middleware.SilkyMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
@@ -268,6 +270,20 @@ LOGGING = {
         },
     },
 }
+
+# Django Silk Configuration (gated by ENABLE_SILK env var)
+if os.getenv('ENABLE_SILK', 'False') == 'True':
+    SILKY_AUTHENTICATION = True
+    SILKY_AUTHORISATION = True
+
+    def SILKY_AUTH_USER(user):
+        return user.is_staff
+    SILKY_AUTH_USER = SILKY_AUTH_USER
+
+    SILKY_MAX_REQUEST_BODY_SIZE = -1
+    SILKY_MAX_RESPONSE_BODY_SIZE = 102400
+    SILKY_INTERCEPT_PERCENT = 100
+    SILKY_IGNORE_PATHS = ['/api/health/', '/django-admin/']
 
 # Helpful deployment hints (not used programmatically):
 # - In production set DEBUG=False, DJANGO_SECRET_KEY and FERNET_KEY.
