@@ -79,7 +79,7 @@ class CategoryListView(APIView):
             product_count=Count('products', filter=Q(products__is_active=True)),
         )
         serializer = CategorySerializer(categories, many=True)
-        cache.set(cache_key, serializer.data, 300)
+        cache.set(cache_key, serializer.data, 600)
         return Response(serializer.data)
 
 
@@ -120,10 +120,10 @@ class ProductListView(APIView):
         if page is not None:
             serializer = ProductSerializer(page, many=True)
             response = self.get_paginated_response(serializer.data)
-            cache.set(cache_key, response.data, 30)
+            cache.set(cache_key, response.data, 60)
             return response
         serializer = ProductSerializer(products, many=True)
-        cache.set(cache_key, serializer.data, 30)
+        cache.set(cache_key, serializer.data, 60)
         return Response(serializer.data)
 
     @property
@@ -275,7 +275,7 @@ class StatsView(APIView):
                 'total_products': Product.objects.filter(is_active=True).count(),
                 'total_categories': Category.objects.filter(is_active=True).count(),
             }
-            cache.set(cache_key, cached, 300)
+            cache.set(cache_key, cached, 600)
             
         # Always inject the user's live credit balance (never cached)
         data = cached.copy()
