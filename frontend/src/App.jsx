@@ -1,7 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, Navigate, Outlet } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
+import { productsLoader } from './api/loaders';
 
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
@@ -20,190 +21,81 @@ const AdminActivationCodes = lazy(() => import('./pages/admin/AdminActivationCod
 const AdminWhatsAppOrders = lazy(() => import('./pages/admin/AdminWhatsAppOrders'));
 const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
 
+const LoadingFallback = () => (
+  <div className="min-h-screen flex items-center justify-center bg-gray-100">
+    <div className="text-gray-500">Loading...</div>
+  </div>
+);
+
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-100">
-        <div className="text-gray-500">Loading...</div>
-      </div>
-    );
-  }
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
+  if (loading) return <LoadingFallback />;
+  if (!user) return <Navigate to="/login" replace />;
   return children;
 }
 
 function AdminRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div className="admin-loading">
-        <div className="admin-spinner"></div>
-        Loading...
-      </div>
-    );
-  }
-  if (!user) {
-    return <Navigate to="/login" replace />;
-  }
-  if (user.role !== 'ADMIN') {
-    return <Navigate to="/catalog" replace />;
-  }
+  if (loading) return <div className="admin-loading"><div className="admin-spinner"></div>Loading...</div>;
+  if (!user) return <Navigate to="/login" replace />;
+  if (user.role !== 'ADMIN') return <Navigate to="/catalog" replace />;
   return children;
 }
 
 function PublicRoute({ children }) {
   const { user, loading } = useAuth();
-  if (loading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-100">
-        <div className="text-gray-500">Loading...</div>
-      </div>
-    );
-  }
-  if (user) {
-    return <Navigate to="/catalog" replace />;
-  }
+  if (loading) return <LoadingFallback />;
+  if (user) return <Navigate to="/catalog" replace />;
   return children;
 }
 
-export default function App() {
+function AppLayout() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ToastProvider>
-        <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-gray-100"><div className="text-gray-500">Loading...</div></div>}>
-        <Routes>
-          <Route
-            path="/login"
-            element={
-              <PublicRoute>
-                <LoginPage />
-              </PublicRoute>
-            }
-          />
-          <Route
-            path="/dashboard"
-            element={
-              <ProtectedRoute>
-                <DashboardPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/catalog"
-            element={
-              <ProtectedRoute>
-                <CatalogPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/products"
-            element={
-              <ProtectedRoute>
-                <ProductsPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/receipt/:orderId"
-            element={
-              <ProtectedRoute>
-                <ReceiptPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/processing/:orderId"
-            element={
-              <ProtectedRoute>
-                <ProcessingPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
-            path="/orders"
-            element={
-              <ProtectedRoute>
-                <OrdersHistory />
-              </ProtectedRoute>
-            }
-          />
-          {/* ── Admin Routes ── */}
-          <Route
-            path="/admin"
-            element={
-              <AdminRoute>
-                <AdminDashboard />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="/admin/resellers"
-            element={
-              <AdminRoute>
-                <AdminResellers />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="/admin/resellers/:id"
-            element={
-              <AdminRoute>
-                <AdminResellerDetail />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="/admin/products"
-            element={
-              <AdminRoute>
-                <AdminProducts />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="/admin/products/:id"
-            element={
-              <AdminRoute>
-                <AdminProductDetail />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="/admin/codes"
-            element={
-              <AdminRoute>
-                <AdminActivationCodes />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="/admin/whatsapp"
-            element={
-              <AdminRoute>
-                <AdminWhatsAppOrders />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="/admin/settings"
-            element={
-              <AdminRoute>
-                <AdminSettings />
-              </AdminRoute>
-            }
-          />
-
-          <Route path="/" element={<Navigate to="/catalog" replace />} />
-          <Route path="*" element={<Navigate to="/catalog" replace />} />
-        </Routes>
+    <AuthProvider>
+      <ToastProvider>
+        <Suspense fallback={<LoadingFallback />}>
+          <Outlet />
         </Suspense>
-        </ToastProvider>
-      </AuthProvider>
-    </BrowserRouter>
+      </ToastProvider>
+    </AuthProvider>
   );
+}
+
+const router = createBrowserRouter([
+  {
+    element: <AppLayout />,
+    children: [
+      { path: 'login', element: <PublicRoute><LoginPage /></PublicRoute> },
+      {
+        element: <ProtectedRoute><Outlet /></ProtectedRoute>,
+        children: [
+          { path: 'dashboard', element: <DashboardPage /> },
+          { path: 'catalog', element: <CatalogPage /> },
+          { path: 'products', element: <ProductsPage />, loader: productsLoader },
+          { path: 'receipt/:orderId', element: <ReceiptPage /> },
+          { path: 'processing/:orderId', element: <ProcessingPage /> },
+          { path: 'orders', element: <OrdersHistory /> },
+        ],
+      },
+      {
+        element: <AdminRoute><Outlet /></AdminRoute>,
+        children: [
+          { path: 'admin', element: <AdminDashboard /> },
+          { path: 'admin/resellers', element: <AdminResellers /> },
+          { path: 'admin/resellers/:id', element: <AdminResellerDetail /> },
+          { path: 'admin/products', element: <AdminProducts /> },
+          { path: 'admin/products/:id', element: <AdminProductDetail /> },
+          { path: 'admin/codes', element: <AdminActivationCodes /> },
+          { path: 'admin/whatsapp', element: <AdminWhatsAppOrders /> },
+          { path: 'admin/settings', element: <AdminSettings /> },
+        ],
+      },
+      { path: '/', element: <Navigate to="/catalog" replace /> },
+      { path: '*', element: <Navigate to="/catalog" replace /> },
+    ],
+  },
+]);
+
+export default function App() {
+  return <RouterProvider router={router} fallbackElement={<LoadingFallback />} />;
 }

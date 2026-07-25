@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useLoaderData } from 'react-router-dom';
 import Layout from '../components/Layout';
 import ProductCard from '../components/ProductCard';
 import ProductCardSkeleton from '../components/skeletons/ProductCardSkeleton';
@@ -7,6 +7,7 @@ import { useToast } from '../context/ToastContext';
 import api from '../lib/axios';
 
 export default function ProductsPage() {
+  const { products: productsPromise, categories: categoriesPromise } = useLoaderData();
   const [searchParams, setSearchParams] = useSearchParams();
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -17,35 +18,41 @@ export default function ProductsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const { addToast } = useToast();
   const debounceRef = useRef(null);
-
-  const fetchProducts = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = {};
-      const searchVal = searchParams.get('search');
-      const categoryVal = searchParams.get('category');
-      const pageVal = searchParams.get('page');
-      if (searchVal) params.search = searchVal;
-      if (categoryVal) params.category = categoryVal;
-      if (pageVal) params.page = pageVal;
-      const { data } = await api.get('/products/', { params });
-      setProducts(data.results || data);
-      if (data.count) {
-        setPage(data.page || Math.ceil(data.count / 20));
-      }
-      if (data.total_pages) setTotalPages(data.total_pages);
-    } catch {
-      addToast('Failed to load products', 'error');
-    } finally {
-      setLoading(false);
-    }
-  }, [searchParams, addToast]);
-
-  useEffect(() => { fetchProducts(); }, [fetchProducts]);
+  const initialRender = useRef(true);
 
   useEffect(() => {
-    api.get('/categories/').then(({ data }) => setCategories(data)).catch(() => {});
+    categoriesPromise.then(data => setCategories(data)).catch(() => {});
+  }, [categoriesPromise]);
+
+  useEffect(() => {
+    productsPromise.then(data => {
+      setProducts(data.results || data || []);
+      if (data.total_pages) setTotalPages(data.total_pages);
+      setLoading(false);
+    }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (initialRender.current) {
+      initialRender.current = false;
+      return;
+    }
+    setLoading(true);
+    const params = {};
+    const searchVal = searchParams.get('search');
+    const categoryVal = searchParams.get('category');
+    const pageVal = searchParams.get('page');
+    if (searchVal) params.search = searchVal;
+    if (categoryVal) params.category = categoryVal;
+    if (pageVal) params.page = pageVal;
+    api.get('/products/', { params })
+      .then(({ data }) => {
+        setProducts(data.results || data);
+        if (data.total_pages) setTotalPages(data.total_pages);
+      })
+      .catch(() => addToast('Failed to load products', 'error'))
+      .finally(() => setLoading(false));
+  }, [searchParams, addToast]);
 
   const updateParams = (updates) => {
     const params = {};

@@ -217,7 +217,11 @@ export default function ProductCard({ product, onError }) {
 
   return (
     <div className="bg-white rounded-lg shadow-md border border-gray-200 hover:shadow-lg transition-shadow overflow-hidden">
-      {product.thumbnail_url && (
+      {product.thumbnail_url && (import.meta.env.VITE_HIDE_IMAGES === 'true' ? (
+        <div className="aspect-video bg-gray-200 flex items-center justify-center text-gray-400 text-xs">
+          Image Disabled
+        </div>
+      ) : (
         <div className="aspect-video bg-gray-100 overflow-hidden">
           <img
             src={product.thumbnail_url}
@@ -229,7 +233,7 @@ export default function ProductCard({ product, onError }) {
             height="300"
           />
         </div>
-      )}
+      ))}
       <div className="p-6">
         <div className="flex items-start justify-between gap-2">
           <h3 className="text-lg font-semibold text-gray-900">{product.name}</h3>
