@@ -9,22 +9,29 @@ from .models import ManualProductCredential
 
 
 def get_dashboard_stats():
-    """Compute overview dashboard statistics."""
-    now = timezone.now()
-    reseller_qs = CustomUser.objects.filter(role='RESELLER')
-    order_qs = Order.objects.all()
-    cred_qs = ManualProductCredential.objects.all()
+    """Compute overview dashboard statistics using aggregated queries."""
+    reseller_stats = CustomUser.objects.filter(role='RESELLER').aggregate(
+        total=Count('id'),
+        active=Count('id', filter=Q(is_active=True)),
+    )
+    order_stats = Order.objects.aggregate(
+        total=Count('id'),
+        completed=Count('id', filter=Q(status='COMPLETED')),
+        revenue=Sum('total_credits', filter=Q(status='COMPLETED')),
+    )
+    cred_stats = ManualProductCredential.objects.aggregate(
+        total=Count('id'),
+        available=Count('id', filter=Q(status='available')),
+    )
 
     return {
-        'total_resellers': reseller_qs.count(),
-        'active_resellers': reseller_qs.filter(is_active=True).count(),
-        'total_orders': order_qs.count(),
-        'completed_orders': order_qs.filter(status='COMPLETED').count(),
-        'total_revenue': order_qs.filter(status='COMPLETED').aggregate(
-            total=Sum('total_credits')
-        )['total'] or Decimal('0.00'),
-        'total_credentials': cred_qs.count(),
-        'available_credentials': cred_qs.filter(status='available').count(),
+        'total_resellers': reseller_stats['total'],
+        'active_resellers': reseller_stats['active'],
+        'total_orders': order_stats['total'],
+        'completed_orders': order_stats['completed'],
+        'total_revenue': order_stats['revenue'] or Decimal('0.00'),
+        'total_credentials': cred_stats['total'],
+        'available_credentials': cred_stats['available'],
     }
 
 
@@ -103,28 +110,25 @@ def get_revenue_chart_data(months=12):
 
 
 def get_provider_health():
-    """Return health status for each active provider."""
-    providers = Provider.objects.filter(is_active=True)
-    results = []
-    for provider in providers:
-        # Count recent orders per provider
-        recent_orders = Order.objects.filter(
-            product__provider=provider,
-            created_at__gte=timezone.now() - timedelta(hours=24),
-        )
-        total = recent_orders.count()
-        failed = recent_orders.filter(status='FAILED').count()
+    """Return health status for each active provider using aggregated queries."""
+    since_24h = timezone.now() - timedelta(hours=24)
+    providers = Provider.objects.filter(is_active=True).annotate(
+        orders_24h=Count('products__orders', filter=Q(products__orders__created_at__gte=since_24h), distinct=True),
+        failed_24h=Count('products__orders', filter=Q(products__orders__status='FAILED', products__orders__created_at__gte=since_24h), distinct=True),
+    ).values('id', 'name', 'adapter_key', 'is_active', 'orders_24h', 'failed_24h')
 
-        results.append({
-            'id': provider.id,
-            'name': provider.name,
-            'adapter_key': provider.adapter_key,
-            'is_active': provider.is_active,
-            'orders_24h': total,
-            'failed_24h': failed,
-            'error_rate': round(failed / total * 100, 1) if total > 0 else 0,
-        })
-    return results
+    return [
+        {
+            'id': p['id'],
+            'name': p['name'],
+            'adapter_key': p['adapter_key'],
+            'is_active': p['is_active'],
+            'orders_24h': p['orders_24h'],
+            'failed_24h': p['failed_24h'],
+            'error_rate': round(p['failed_24h'] / p['orders_24h'] * 100, 1) if p['orders_24h'] > 0 else 0,
+        }
+        for p in providers
+    ]
 
 
 @transaction.atomic

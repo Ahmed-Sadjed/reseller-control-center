@@ -4,7 +4,7 @@ from hashlib import md5
 from django.conf import settings
 from django.core.cache import cache
 from django.db import connection
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Count, Q
 from django.shortcuts import get_object_or_404
 from django.contrib.postgres.search import SearchQuery, SearchRank
 from rest_framework import status
@@ -23,17 +23,11 @@ from .serializers import (
     UserProfileSerializer, CategorySerializer, ProductSerializer,
     PurchaseSerializer, OrderListSerializer, OrderDetailSerializer,
     CredentialSerializer, CredentialListSerializer, OrderStatusSerializer,
-    DeviceActivateSerializer,
 )
 from .services import reserve_phase, fulfill_sync, check_idempotency, InsufficientCredits
 from .tasks import fulfill_order_async
 from .device_services import (
-    activate_device as device_activate,
-    check_device as device_check,
     check_device_by_mac,
-    refund_device as device_refund,
-    InsufficientCredits as DeviceInsufficientCredits,
-    NoMatchingVariant,
 )
 
 
@@ -48,6 +42,12 @@ class LoginView(TokenObtainPairView):
 
 class RefreshView(TokenRefreshView):
     permission_classes = [AllowAny]
+
+    def post(self, request, *args, **kwargs):
+        refresh = request.data.get('refresh')
+        if not refresh or len(refresh.split('.')) != 3:
+            return Response({'detail': 'Token is invalid or expired'}, status=status.HTTP_401_UNAUTHORIZED)
+        return super().post(request, *args, **kwargs)
 
 
 class LogoutView(APIView):
@@ -75,9 +75,11 @@ class CategoryListView(APIView):
         cached = cache.get(cache_key)
         if cached:
             return Response(cached)
-        categories = Category.objects.filter(is_active=True)
+        categories = Category.objects.filter(is_active=True).annotate(
+            product_count=Count('products', filter=Q(products__is_active=True)),
+        )
         serializer = CategorySerializer(categories, many=True)
-        cache.set(cache_key, serializer.data, 300)
+        cache.set(cache_key, serializer.data, 600)
         return Response(serializer.data)
 
 
@@ -88,8 +90,12 @@ class ProductListView(APIView):
         if cached:
             return Response(cached)
 
-        products = Product.objects.filter(is_active=True).select_related('category', 'provider').prefetch_related(
-            Prefetch('variants', queryset=ProductVariant.objects.filter(is_active=True), to_attr='active_variants')
+        products = Product.objects.filter(is_active=True).select_related('category', 'provider').annotate(
+            available_credentials=Count('manual_credentials', filter=Q(manual_credentials__status='available'), distinct=True),
+        ).prefetch_related(
+            Prefetch('variants', queryset=ProductVariant.objects.filter(is_active=True).annotate(
+                stock_count=Count('manual_credentials', filter=Q(manual_credentials__status='available'), distinct=True),
+            ), to_attr='active_variants'),
         )
 
         search = request.query_params.get('search', '').strip()
@@ -114,10 +120,10 @@ class ProductListView(APIView):
         if page is not None:
             serializer = ProductSerializer(page, many=True)
             response = self.get_paginated_response(serializer.data)
-            cache.set(cache_key, response.data, 30)
+            cache.set(cache_key, response.data, 60)
             return response
         serializer = ProductSerializer(products, many=True)
-        cache.set(cache_key, serializer.data, 30)
+        cache.set(cache_key, serializer.data, 60)
         return Response(serializer.data)
 
     @property
@@ -269,7 +275,7 @@ class StatsView(APIView):
                 'total_products': Product.objects.filter(is_active=True).count(),
                 'total_categories': Category.objects.filter(is_active=True).count(),
             }
-            cache.set(cache_key, cached, 300)
+            cache.set(cache_key, cached, 600)
             
         # Always inject the user's live credit balance (never cached)
         data = cached.copy()
@@ -373,64 +379,6 @@ class CredentialListView(APIView):
 
 
 MAC_REGEX = re.compile(r'^([0-9A-Za-z]{2}:){5}[0-9A-Za-z]{2}$')
-
-
-class CredentialDeviceStatusView(APIView):
-    def get(self, request, credential_id):
-        try:
-            data = device_check(credential_id, request.user)
-            return Response(data)
-        except NotImplementedError as e:
-            return Response({'error': str(e)}, status=status.HTTP_501_NOT_IMPLEMENTED)
-        except Exception as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
-
-class CredentialDeviceActivateView(APIView):
-    throttle_classes = [PurchaseThrottle]
-
-    def post(self, request, credential_id):
-        serializer = DeviceActivateSerializer(data=request.data)
-        if not serializer.is_valid():
-            return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
-
-        mac = None
-        try:
-            credential = get_object_or_404(Credential, id=credential_id, order__reseller=request.user)
-            mac = credential.streaming_username or credential.external_username
-        except Exception as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
-        if not mac or not MAC_REGEX.match(mac):
-            return Response({'error': 'Invalid MAC address on credential.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        try:
-            result = device_activate(
-                credential_id, request.user,
-                pack_id=serializer.validated_data['pack_id'],
-                duration=serializer.validated_data['duration'],
-                extend=serializer.validated_data.get('extend', False),
-            )
-            return Response(result, status=status.HTTP_200_OK)
-        except DeviceInsufficientCredits as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except NoMatchingVariant as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-        except NotImplementedError as e:
-            return Response({'error': str(e)}, status=status.HTTP_501_NOT_IMPLEMENTED)
-        except Exception as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
-
-
-class CredentialDeviceRefundView(APIView):
-    def post(self, request, credential_id):
-        try:
-            result = device_refund(credential_id, request.user)
-            return Response(result, status=status.HTTP_200_OK)
-        except NotImplementedError as e:
-            return Response({'error': str(e)}, status=status.HTTP_501_NOT_IMPLEMENTED)
-        except Exception as e:
-            return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
 class CheckDeviceView(APIView):

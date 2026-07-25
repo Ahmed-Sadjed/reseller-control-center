@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import AdminLayout from '../../components/AdminLayout';
+import TableSkeleton from '../../components/skeletons/TableSkeleton';
+import { useToast } from '../../context/ToastContext';
 import api from '../../lib/axios';
 
 const TYPE_LABELS = {
@@ -68,12 +70,7 @@ export default function AdminProducts() {
   const [savingCategory, setSavingCategory] = useState(false);
 
   // Alert
-  const [alert, setAlert] = useState(null);
-
-  const showAlert = (msg, type = 'success') => {
-    setAlert({ msg, type });
-    setTimeout(() => setAlert(null), 4000);
-  };
+  const { addToast } = useToast();
 
   const fetchProducts = useCallback(async () => {
     setLoading(true);
@@ -231,7 +228,7 @@ export default function AdminProducts() {
           }
         }
 
-        showAlert('Product updated successfully!');
+        addToast('Product updated successfully!', 'success');
       } else {
         const { data } = await api.post('/dashboard/products/create/', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
@@ -248,7 +245,7 @@ export default function AdminProducts() {
           await api.post(`/dashboard/products/${productId}/variants/create/`, payload);
         }
 
-        showAlert('Product created successfully!');
+        addToast('Product created successfully!', 'success');
       }
 
       setShowProductModal(false);
@@ -270,11 +267,11 @@ export default function AdminProducts() {
     setDeleting(true);
     try {
       await api.delete(`/dashboard/products/${deleteTarget.id}/`);
-      showAlert(`Product "${deleteTarget.name}" deleted.`);
+      addToast(`Product "${deleteTarget.name}" deleted.`, 'success');
       setDeleteTarget(null);
       fetchProducts();
     } catch (err) {
-      showAlert('Failed to delete product.', 'error');
+      addToast('Failed to delete product.', 'error');
     } finally {
       setDeleting(false);
     }
@@ -322,10 +319,10 @@ export default function AdminProducts() {
 
       if (editingVariant) {
         await api.put(`/dashboard/products/${variantProduct.id}/variants/${editingVariant.id}/`, payload);
-        showAlert('Variant updated!');
+        addToast('Variant updated!', 'success');
       } else {
         await api.post(`/dashboard/products/${variantProduct.id}/variants/create/`, payload);
-        showAlert('Variant added!');
+        addToast('Variant added!', 'success');
       }
 
       setEditingVariant(null);
@@ -337,7 +334,7 @@ export default function AdminProducts() {
       const { data } = await api.get(`/dashboard/products/${variantProduct.id}/variants/`);
       setVariants(data);
     } catch (err) {
-      showAlert('Failed to save variant.', 'error');
+      addToast('Failed to save variant.', 'error');
     } finally {
       setSavingVariant(false);
     }
@@ -347,11 +344,11 @@ export default function AdminProducts() {
     if (!window.confirm(`Delete variant for ${variantProduct.name}?`)) return;
     try {
       await api.delete(`/dashboard/products/${variantProduct.id}/variants/${variant.id}/`);
-      showAlert('Variant deleted.');
+      addToast('Variant deleted.', 'success');
       const { data } = await api.get(`/dashboard/products/${variantProduct.id}/variants/`);
       setVariants(data);
     } catch (err) {
-      showAlert('Failed to delete variant.', 'error');
+      addToast('Failed to delete variant.', 'error');
     }
   };
 
@@ -390,19 +387,19 @@ export default function AdminProducts() {
         await api.put(`/dashboard/categories/${editingCategory.id}/`, formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
-        showAlert('Category updated!');
+        addToast('Category updated!', 'success');
       } else {
         await api.post('/dashboard/categories/create/', formData, {
           headers: { 'Content-Type': 'multipart/form-data' },
         });
-        showAlert('Category created!');
+        addToast('Category created!', 'success');
       }
 
       setShowCategoryModal(false);
       fetchCategories();
     } catch (err) {
       const data = err.response?.data;
-      showAlert(typeof data === 'string' ? data : 'Failed to save category.', 'error');
+      addToast(typeof data === 'string' ? data : 'Failed to save category.', 'error');
     } finally {
       setSavingCategory(false);
     }
@@ -412,11 +409,11 @@ export default function AdminProducts() {
     if (!window.confirm(`Delete category "${cat.name}"? This cannot be undone if it has no products.`)) return;
     try {
       await api.delete(`/dashboard/categories/${cat.id}/`);
-      showAlert(`Category "${cat.name}" deleted.`);
+      addToast(`Category "${cat.name}" deleted.`, 'success');
       fetchCategories();
     } catch (err) {
       const data = err.response?.data;
-      showAlert(data?.error || 'Failed to delete category.', 'error');
+      addToast(data?.error || 'Failed to delete category.', 'error');
     }
   };
 
@@ -452,12 +449,6 @@ export default function AdminProducts() {
         </div>
       </div>
 
-      {alert && (
-        <div className={`admin-alert ${alert.type}`}>
-          {alert.type === 'success' ? '✓' : '⚠'} {alert.msg}
-        </div>
-      )}
-
       {/* ── Product Filters ── */}
       <div className="admin-card" style={{ marginBottom: 20 }}>
         <div className="admin-card-body" style={{ padding: 16 }}>
@@ -469,19 +460,19 @@ export default function AdminProducts() {
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
-            <select className="admin-select" style={{ width: 140 }} value={filterType} onChange={e => setFilterType(e.target.value)}>
+            <select className="admin-select" value={filterType} onChange={e => setFilterType(e.target.value)}>
               <option value="">All Types</option>
               <option value="manual">Manual</option>
               <option value="api">API</option>
               <option value="whatsapp">WhatsApp</option>
             </select>
-            <select className="admin-select" style={{ width: 160 }} value={filterCategory} onChange={e => setFilterCategory(e.target.value)}>
+            <select className="admin-select" value={filterCategory} onChange={e => setFilterCategory(e.target.value)}>
               <option value="">All Categories</option>
               {categories.map(c => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
             </select>
-            <select className="admin-select" style={{ width: 130 }} value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+            <select className="admin-select" value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
               <option value="">All Status</option>
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
@@ -493,10 +484,7 @@ export default function AdminProducts() {
       {/* ── Product Table ── */}
       <div className="admin-card">
         {loading ? (
-          <div className="admin-loading">
-            <div className="admin-spinner"></div>
-            Loading products...
-          </div>
+          <TableSkeleton rows={6} cols={9} columnWidths={['40px', '120px', '80px', '100px', '100px', '80px', '70px', '60px', '120px']} />
         ) : (
           <div className="admin-table-wrap">
             <table className="admin-table">
@@ -528,35 +516,35 @@ export default function AdminProducts() {
                     const t = typeLabel(p);
                     return (
                       <tr key={p.id}>
-                        <td>
+                        <td data-label="Img">
                           {p.image_url ? (
                             <img src={p.image_url} alt="" style={{ width: 40, height: 40, borderRadius: 6, objectFit: 'cover' }} />
                           ) : (
                             <div style={{ width: 40, height: 40, borderRadius: 6, background: '#f1f5f9', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>📦</div>
                           )}
                         </td>
-                        <td style={{ fontWeight: 600 }}>{p.name}</td>
-                        <td>
+                        <td data-label="Name" style={{ fontWeight: 600 }}>{p.name}</td>
+                        <td data-label="Type">
                           <span className={`admin-badge ${t.class}`}>{t.label}</span>
                           {p.is_manual && p.credential_type && (
                             <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 4 }}>({credTypeLabel(p.credential_type)})</span>
                           )}
                         </td>
-                        <td style={{ color: '#64748b' }}>{p.category_name || '—'}</td>
-                        <td style={{ color: '#64748b' }}>{p.provider_name || '—'}</td>
-                        <td style={{ fontWeight: 500 }}>
+                        <td data-label="Category" style={{ color: '#64748b' }}>{p.category_name || '—'}</td>
+                        <td data-label="Provider" style={{ color: '#64748b' }}>{p.provider_name || '—'}</td>
+                        <td data-label="Price" style={{ fontWeight: 500 }}>
                           {p.variants?.length > 0
                             ? `${Math.min(...p.variants.map(v => Number(v.price_in_credits)))}–${Math.max(...p.variants.map(v => Number(v.price_in_credits)))}`
                             : p.price_in_credits ? `${p.price_in_credits}` : '—'
                           }
-                        </td>
-                        <td>
+</td>
+                        <td data-label="Status">
                           <span className={`admin-badge ${p.is_active ? 'green' : 'red'}`}>
                             {p.is_active ? 'Active' : 'Inactive'}
                           </span>
                         </td>
-                        <td style={{ fontSize: 13, color: '#64748b' }}>{p.variant_count || 0}</td>
-                        <td>
+                        <td data-label="Variants" style={{ fontSize: 13, color: '#64748b' }}>{p.variant_count || 0}</td>
+                        <td data-label="Actions">
                           <div style={{ display: 'flex', gap: 6 }}>
                             <button className="admin-btn admin-btn-sm admin-btn-secondary" title="Edit" onClick={() => openEditProduct(p)}>✏️</button>
                             <button className="admin-btn admin-btn-sm admin-btn-secondary" title="Variants" onClick={() => openVariantManager(p)}>🔀</button>
@@ -614,16 +602,16 @@ export default function AdminProducts() {
               ) : (
                 categories.map(c => (
                   <tr key={c.id}>
-                    <td style={{ fontWeight: 600 }}>{c.name}</td>
-                    <td style={{ color: '#64748b', fontFamily: 'monospace', fontSize: 13 }}>{c.slug}</td>
-                    <td>{c.sort_order}</td>
-                    <td style={{ fontWeight: 500 }}>{c.product_count || 0}</td>
-                    <td>
+                    <td data-label="Name" style={{ fontWeight: 600 }}>{c.name}</td>
+                    <td data-label="Slug" style={{ color: '#64748b', fontFamily: 'monospace', fontSize: 13 }}>{c.slug}</td>
+                    <td data-label="Sort">{c.sort_order}</td>
+                    <td data-label="Products" style={{ fontWeight: 500 }}>{c.product_count || 0}</td>
+                    <td data-label="Status">
                       <span className={`admin-badge ${c.is_active ? 'green' : 'red'}`}>
                         {c.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
-                    <td>
+                    <td data-label="Actions">
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button className="admin-btn admin-btn-sm admin-btn-secondary" onClick={() => openEditCategory(c)}>✏️</button>
                         <button className="admin-btn admin-btn-sm admin-btn-danger" onClick={() => handleDeleteCategory(c)}>🗑️</button>
@@ -680,7 +668,7 @@ export default function AdminProducts() {
                   <label className="admin-label">Product Image</label>
                   <input type="file" accept="image/*" onChange={handleProductImageChange} style={{ fontSize: 14 }} />
                   {productImagePreview && (
-                    <img src={productImagePreview} alt="Preview" style={{ marginTop: 8, maxHeight: 100, borderRadius: 6 }} />
+                    <img src={productImagePreview} alt="Preview" style={{ marginTop: 8, height: 100, width: 'auto', borderRadius: 6 }} />
                   )}
                 </div>
 

@@ -285,7 +285,7 @@ class CategorySerializer(serializers.ModelSerializer):
         read_only_fields = ['slug']
 
     def get_product_count(self, obj):
-        return obj.products.count()
+        return getattr(obj, 'product_count', obj.products.count())
 
     def create(self, validated_data):
         from django.utils.text import slugify
@@ -338,8 +338,6 @@ class ProductListSerializer(serializers.ModelSerializer):
     available_credentials = serializers.SerializerMethodField()
     product_type = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()
-    variants = serializers.SerializerMethodField()
-
     class Meta:
         model = Product
         fields = [
@@ -347,20 +345,20 @@ class ProductListSerializer(serializers.ModelSerializer):
             'provider_key', 'description', 'is_active', 'is_manual', 'credential_type',
             'price_in_credits', 'duration_months', 'external_pack_id',
             'image_url', 'product_type', 'variant_count', 'total_credentials',
-            'available_credentials', 'variants', 'created_at', 'updated_at',
+            'available_credentials', 'created_at', 'updated_at',
         ]
 
     def get_variant_count(self, obj):
-        return getattr(obj, 'variant_count', obj.variants.count())
+        return getattr(obj, 'variant_count', 0)
 
     def get_total_credentials(self, obj):
         if obj.is_manual:
-            return getattr(obj, 'total_credentials', obj.manual_credentials.count())
+            return getattr(obj, 'total_credentials', None)
         return None
 
     def get_available_credentials(self, obj):
         if obj.is_manual:
-            return getattr(obj, 'available_credentials', obj.manual_credentials.filter(status='available').count())
+            return getattr(obj, 'available_credentials', None)
         return None
 
     def get_product_type(self, obj):
@@ -373,14 +371,10 @@ class ProductListSerializer(serializers.ModelSerializer):
     def get_image_url(self, obj):
         if obj.image:
             try:
-                return obj.thumbnail.url
-            except Exception:
                 return obj.image.url
+            except Exception:
+                return None
         return None
-
-    def get_variants(self, obj):
-        variants = obj.variants.all()
-        return ProductVariantSerializer(variants, many=True).data
 
 
 class ProductCreateSerializer(serializers.ModelSerializer):

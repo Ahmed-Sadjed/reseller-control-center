@@ -1,24 +1,24 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider } from './context/ToastContext';
-import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
-import CatalogPage from './pages/CatalogPage';
-import ProductsPage from './pages/ProductsPage';
-import ReceiptPage from './pages/ReceiptPage';
-import ProcessingPage from './pages/ProcessingPage';
-import OrdersHistory from './pages/OrdersHistory';
-import LineManagerPage from './pages/LineManagerPage';
 
-// Admin pages
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminResellers from './pages/admin/AdminResellers';
-import AdminResellerDetail from './pages/admin/AdminResellerDetail';
-import AdminProducts from './pages/admin/AdminProducts';
-import AdminProductDetail from './pages/admin/AdminProductDetail';
-import AdminActivationCodes from './pages/admin/AdminActivationCodes';
-import AdminWhatsAppOrders from './pages/admin/AdminWhatsAppOrders';
-import AdminSettings from './pages/admin/AdminSettings';
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const CatalogPage = lazy(() => import('./pages/CatalogPage'));
+const ProductsPage = lazy(() => import('./pages/ProductsPage'));
+const ReceiptPage = lazy(() => import('./pages/ReceiptPage'));
+const ProcessingPage = lazy(() => import('./pages/ProcessingPage'));
+const OrdersHistory = lazy(() => import('./pages/OrdersHistory'));
+
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminResellers = lazy(() => import('./pages/admin/AdminResellers'));
+const AdminResellerDetail = lazy(() => import('./pages/admin/AdminResellerDetail'));
+const AdminProducts = lazy(() => import('./pages/admin/AdminProducts'));
+const AdminProductDetail = lazy(() => import('./pages/admin/AdminProductDetail'));
+const AdminActivationCodes = lazy(() => import('./pages/admin/AdminActivationCodes'));
+const AdminWhatsAppOrders = lazy(() => import('./pages/admin/AdminWhatsAppOrders'));
+const AdminSettings = lazy(() => import('./pages/admin/AdminSettings'));
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -74,6 +74,7 @@ export default function App() {
     <BrowserRouter>
       <AuthProvider>
         <ToastProvider>
+        <Suspense fallback={<div className="min-h-screen flex items-center justify-center bg-gray-100"><div className="text-gray-500">Loading...</div></div>}>
         <Routes>
           <Route
             path="/login"
@@ -131,15 +132,6 @@ export default function App() {
               </ProtectedRoute>
             }
           />
-          <Route
-            path="/credentials/:credentialId/line-manager"
-            element={
-              <ProtectedRoute>
-                <LineManagerPage />
-              </ProtectedRoute>
-            }
-          />
-
           {/* ── Admin Routes ── */}
           <Route
             path="/admin"
@@ -209,6 +201,7 @@ export default function App() {
           <Route path="/" element={<Navigate to="/catalog" replace />} />
           <Route path="*" element={<Navigate to="/catalog" replace />} />
         </Routes>
+        </Suspense>
         </ToastProvider>
       </AuthProvider>
     </BrowserRouter>

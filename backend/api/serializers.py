@@ -1,7 +1,6 @@
 from decimal import Decimal
 from rest_framework import serializers
 from .models import CustomUser, Category, Product, ProductVariant, Order, Credential, CreditTransaction
-from dashboard.models import ManualProductCredential
 from .utils import decrypt_password, extract_base_url
 
 
@@ -25,7 +24,7 @@ class CategorySerializer(serializers.ModelSerializer):
                   'sort_order', 'product_count']
 
     def get_product_count(self, obj):
-        return obj.products.filter(is_active=True).count()
+        return getattr(obj, 'product_count', obj.products.filter(is_active=True).count())
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
@@ -45,9 +44,7 @@ class ProductVariantSerializer(serializers.ModelSerializer):
     def get_stock_count(self, obj):
         if not obj.product.is_manual:
             return None
-        return ManualProductCredential.objects.filter(
-            product=obj.product, variant=obj, status='available'
-        ).count()
+        return getattr(obj, 'stock_count', 0)
 
 
 class ProductSerializer(serializers.ModelSerializer):
@@ -74,16 +71,14 @@ class ProductSerializer(serializers.ModelSerializer):
 
     def get_thumbnail_url(self, obj):
         try:
-            return obj.thumbnail.url if obj.image else None
+            return obj.image.url if obj.image else None
         except Exception:
             return None
 
     def get_available_credentials(self, obj):
         if not obj.is_manual:
             return None
-        return ManualProductCredential.objects.filter(
-            product=obj, status=ManualProductCredential.Status.AVAILABLE
-        ).count()
+        return getattr(obj, 'available_credentials', 0)
 
 
 class PurchaseSerializer(serializers.Serializer):
@@ -213,15 +208,6 @@ class CredentialSerializer(serializers.ModelSerializer):
         except Exception:
             pass
         return {}
-
-
-class DeviceActivateSerializer(serializers.Serializer):
-    pack_id = serializers.IntegerField()
-    duration = serializers.ChoiceField(choices=[
-        'MONTHS_1', 'MONTHS_3', 'MONTHS_6',
-        'MONTHS_12', 'YEAR_1', 'FOREVER',
-    ])
-    extend = serializers.BooleanField(default=False)
 
 
 class CredentialListSerializer(serializers.ModelSerializer):
