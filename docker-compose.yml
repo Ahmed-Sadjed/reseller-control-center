@@ -46,7 +46,6 @@ services:
       - ALLOWED_HOSTS=localhost,127.0.0.1,backend
       - CORS_ALLOWED_ORIGINS=http://localhost:5173,http://localhost:80
       - ENABLE_SILK=True
-      - ALLOW_REAL_IN_DEBUG=True
     depends_on:
       db:
         condition: service_healthy
@@ -68,7 +67,6 @@ services:
       - FERNET_KEY=${FERNET_KEY:-ZGV2LWZlcm5ldC1rZXktbm90LWZvci1wcm9kdWN0aW9uLTEyMzQ1Njc4OTA=}
       - DEBUG=True
       - ENABLE_SILK=True
-      - ALLOW_REAL_IN_DEBUG=True
     depends_on:
       db:
         condition: service_healthy

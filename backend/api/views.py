@@ -433,20 +433,6 @@ class GoldenDomainsView(APIView):
             return Response({'error': str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
 
-# DEV ONLY — remove before production deploy
-class ToggleMockView(APIView):
-    def post(self, request):
-        enabled = request.data.get('enabled', False)
-        cache.set('dev_mock_enabled', bool(enabled), 86400)
-        return Response({'mock_enabled': bool(enabled)})
-
-
-# DEV ONLY — remove before production deploy
-class MockStatusView(APIView):
-    def get(self, request):
-        return Response({'mock_enabled': cache.get('dev_mock_enabled', False)})
-
-
 class PromaxBouquetsView(APIView):
     def get(self, request):
         provider_id = request.query_params.get('provider_id')

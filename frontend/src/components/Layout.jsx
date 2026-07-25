@@ -1,23 +1,11 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import api from '../lib/axios';
 
 export default function Layout({ children }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
-  const [mockEnabled, setMockEnabled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    api.get('/dev/mock-status/').then(r => setMockEnabled(r.data.mock_enabled)).catch(() => {});
-  }, []);
-
-  const toggleMock = async () => {
-    const next = !mockEnabled;
-    await api.post('/dev/toggle-mock/', { enabled: next });
-    setMockEnabled(next);
-  };
 
   const handleLogout = async () => {
     await logout();
@@ -51,15 +39,6 @@ export default function Layout({ children }) {
               </div>
             </div>
             <div className="hidden md:flex items-center space-x-4">
-              <label className="flex items-center space-x-1 text-xs text-gray-500 cursor-pointer select-none">
-                <span>Mock</span>
-                <input
-                  type="checkbox"
-                  checked={mockEnabled}
-                  onChange={toggleMock}
-                  className="rounded"
-                />
-              </label>
               {user && (
                 <span className="text-sm text-gray-600">
                   {user.username}
@@ -134,15 +113,6 @@ export default function Layout({ children }) {
               )}
             </div>
             <div className="border-t px-4 py-4 space-y-3">
-              <label className="flex items-center space-x-2 text-sm text-gray-500 cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={mockEnabled}
-                  onChange={toggleMock}
-                  className="rounded"
-                />
-                <span>Mock Mode</span>
-              </label>
               {user && (
                 <p className="text-sm text-gray-600">{user.username}</p>
               )}

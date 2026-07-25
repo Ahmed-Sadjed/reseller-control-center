@@ -54,9 +54,9 @@ class DashboardTestBase(TestCase):
             slug='test-category',
         )
         self.provider = Provider.objects.create(
-            name='Mock Provider',
-            slug='mock-provider',
-            adapter_key='mock',
+            name='Test Provider',
+            slug='test-provider',
+            adapter_key='hotplayer',
             is_active=True,
         )
 

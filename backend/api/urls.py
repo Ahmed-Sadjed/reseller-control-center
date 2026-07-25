@@ -21,7 +21,4 @@ urlpatterns = [
     path('golden-templates/', views.GoldenTemplatesView.as_view(), name='golden-templates'),
     path('golden-domains/', views.GoldenDomainsView.as_view(), name='golden-domains'),
     path('promax-bouquets/', views.PromaxBouquetsView.as_view(), name='promax-bouquets'),
-    # DEV ONLY — remove before production deploy
-    path('dev/toggle-mock/', views.ToggleMockView.as_view(), name='toggle-mock'),
-    path('dev/mock-status/', views.MockStatusView.as_view(), name='mock-status'),
 ]

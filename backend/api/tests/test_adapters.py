@@ -14,7 +14,6 @@ from django.utils import timezone
 from api.models import Provider
 from api.providers import ADAPTER_REGISTRY
 from api.providers.base import BaseProviderAdapter, ProviderAPIError, ProviderInvalidResponseError
-from api.providers.mock import MockProviderAdapter
 from api.providers.hotplayer import HotPlayerAdapter
 from api.providers.cms_only import CMSOnlyAdapter
 from api.providers.golden_api import GoldenAPIAdapter
@@ -25,7 +24,7 @@ from api.utils import encrypt_password
 
 class MockProviderModel:
     """Fake Provider model instance for testing adapters without DB."""
-    def __init__(self, adapter_key='mock', name='Test Provider', api_endpoint='http://mock.test/api',
+    def __init__(self, adapter_key='hotplayer', name='Test Provider', api_endpoint='http://mock.test/api',
                  extra_config=None):
         self.adapter_key = adapter_key
         self.name = name
@@ -71,96 +70,6 @@ class TestAdapterRegistry(TestCase):
             except Exception:
                 # Some adapters may fail init without real provider, skip
                 pass
-
-
-class TestMockProviderAdapter(TestCase, StandardFormatMixin):
-    """Test MockProviderAdapter returns correct standard format."""
-
-    def setUp(self):
-        self.provider = MockProviderModel(adapter_key='mock', extra_config={
-            'dns_domain': 'mock-test.tv',
-            'port': 9090,
-        })
-        self.adapter = MockProviderAdapter(provider=self.provider, fail_rate=0.0)
-
-    def test_capabilities(self):
-        caps = self.adapter.capabilities
-        self.assertIsInstance(caps, set)
-        self.assertIn('create', caps)
-        self.assertIn('renew', caps)
-        self.assertIn('suspend', caps)
-        self.assertIn('balance_check', caps)
-
-    def test_create_returns_standard_format(self):
-        result = self.adapter.create(pack_id=1, months=1)
-        self.assert_standard_format(result)
-
-    def test_create_1_month_expiry(self):
-        before = timezone.now()
-        result = self.adapter.create(pack_id=1, months=1)
-        after = timezone.now()
-
-        self.assertIsNotNone(result['expires_at'])
-        expected_min = before + timedelta(days=30)
-        expected_max = after + timedelta(days=30)
-        self.assertGreaterEqual(result['expires_at'], expected_min)
-        self.assertLessEqual(result['expires_at'], expected_max)
-
-    def test_create_12_month_expiry(self):
-        before = timezone.now()
-        result = self.adapter.create(pack_id=1, months=12)
-        after = timezone.now()
-
-        self.assertIsNotNone(result['expires_at'])
-        expected_min = before + timedelta(days=360)
-        expected_max = after + timedelta(days=360)
-        self.assertGreaterEqual(result['expires_at'], expected_min)
-        self.assertLessEqual(result['expires_at'], expected_max)
-
-    def test_create_lifetime_no_expiry(self):
-        result = self.adapter.create(pack_id=1, months=12, is_lifetime=True)
-        self.assertIsNone(result['expires_at'])
-
-    def test_create_credentials_contain_username_and_secret(self):
-        result = self.adapter.create(pack_id=1, months=1)
-        creds = result['credentials']
-        self.assertIn('username', creds)
-        self.assertIn('secret_password', creds)
-        self.assertIn('m3u_url', creds)
-        self.assertIn('panel_url', creds)
-
-    def test_create_external_id_is_string(self):
-        result = self.adapter.create(pack_id=1, months=1)
-        self.assertIsInstance(result['external_id'], str)
-        self.assertTrue(result['external_id'].startswith('mock_'))
-
-    def test_raw_response_does_not_contain_password(self):
-        result = self.adapter.create(pack_id=1, months=1)
-        raw = result['raw_response']
-        self.assertNotIn('password', raw)
-
-
-class TestMockLegacyAlias(TestCase):
-    """Test that create_line() legacy alias correctly translates standard format."""
-
-    def setUp(self):
-        self.provider = MockProviderModel(adapter_key='mock')
-        self.adapter = MockProviderAdapter(provider=self.provider, fail_rate=0.0)
-
-    def test_create_line_returns_legacy_format(self):
-        result = self.adapter.create_line(pack_id=1, months=1)
-        self.assertIn('user_id', result)
-        self.assertIn('streaming_username', result)
-        self.assertIn('password', result)
-        self.assertIn('dns_domain', result)
-        self.assertIn('m3u_url', result)
-        self.assertIn('expires_at', result)
-        self.assertIn('raw_response', result)
-
-    def test_create_line_password_matches_secret(self):
-        """Legacy alias should extract secret_password into 'password' key."""
-        result = self.adapter.create_line(pack_id=1, months=6)
-        self.assertTrue(len(result['password']) > 0)
 
 
 class TestHotPlayerAdapter(TestCase, StandardFormatMixin):

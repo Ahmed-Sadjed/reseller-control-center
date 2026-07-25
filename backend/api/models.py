@@ -42,14 +42,13 @@ class Provider(models.Model):
         PROMAX = 'promax', 'Promax'
         REDFOXX = 'redfoxx', 'Redfoxx'
         WHATSAPP = 'whatsapp', 'WhatsApp'
-        MOCK = 'mock', 'Mock'
 
     name = models.CharField(max_length=100, unique=True)
     slug = models.SlugField(max_length=100, unique=True)
     adapter_key = models.CharField(
         max_length=20,
         choices=AdapterKey.choices,
-        default=AdapterKey.MOCK,
+        default=AdapterKey.HOTPLAYER,
         help_text='Determines which adapter class handles API calls for this provider.',
     )
     api_endpoint = models.URLField(max_length=500, blank=True)

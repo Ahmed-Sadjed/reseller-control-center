@@ -30,8 +30,11 @@ class ValidationTestBase(TestCase):
         self.auth_client.force_authenticate(user=self.reseller)
 
         self.provider = Provider.objects.create(
-            name='Mock Prov', slug='mock-prov', adapter_key='mock', is_active=True,
+            name='Test Prov', slug='test-prov', adapter_key='hotplayer', is_active=True,
         )
+        self.provider.api_endpoint = 'http://provider.test/api'
+        self.provider.set_token('test-token')
+        self.provider.save()
         self.category = Category.objects.create(name='ValCat', slug='val-cat')
         self.product = Product.objects.create(
             name='Test Product', category=self.category, provider=self.provider,
@@ -66,9 +69,7 @@ class TestMACValidation(ValidationTestBase):
             else:
                 self.assertFalse(is_valid, f"MAC '{mac}' should be invalid")
 
-    @patch('api.providers.mock.MockProviderAdapter.create')
-    def test_check_device_endpoint_valid_mac(self, mock_create):
-        mock_create.return_value = {'found': True}
+    def test_check_device_endpoint_valid_mac(self):
         resp = self.auth_client.post(reverse('check-device'),
                                      {'mac': 'AA:BB:CC:DD:EE:FF'})
         self.assertNotEqual(resp.status_code, status.HTTP_400_BAD_REQUEST)
@@ -214,7 +215,7 @@ class TestFernetEncryption(TestCase):
 class TestProviderTokenEncryption(TestCase):
     def test_set_and_get_token_round_trip(self):
         provider = Provider.objects.create(
-            name='Token Test', slug='token-test', adapter_key='mock', is_active=True,
+            name='Token Test', slug='token-test', adapter_key='hotplayer', is_active=True,
         )
         provider.set_token('my-api-token-12345')
         provider.save()
@@ -225,21 +226,21 @@ class TestProviderTokenEncryption(TestCase):
 
     def test_set_token_stores_as_bytes(self):
         provider = Provider.objects.create(
-            name='Token Bytes', slug='token-bytes', adapter_key='mock', is_active=True,
+            name='Token Bytes', slug='token-bytes', adapter_key='hotplayer', is_active=True,
         )
         provider.set_token('raw-token')
         self.assertIsInstance(provider.api_token, bytes)
 
     def test_get_token_empty_returns_empty_string(self):
         provider = Provider.objects.create(
-            name='Empty Token', slug='empty-token', adapter_key='mock', is_active=True,
+            name='Empty Token', slug='empty-token', adapter_key='hotplayer', is_active=True,
         )
         result = provider.get_token()
         self.assertEqual(result, '')
 
     def test_get_token_none_returns_empty_string(self):
         provider = Provider(
-            name='None Token', slug='none-token', adapter_key='mock',
+            name='None Token', slug='none-token', adapter_key='hotplayer',
             api_token=None, is_active=True,
         )
         result = provider.get_token()

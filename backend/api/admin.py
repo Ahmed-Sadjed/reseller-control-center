@@ -92,15 +92,9 @@ class ProviderAdmin(admin.ModelAdmin):
     prepopulated_fields = {'slug': ('name',)}
 
     def capabilities_display(self, obj):
-        """
-        CRITICAL: Bypass USE_MOCK_PROVIDER — look up the adapter class directly
-        from ADAPTER_REGISTRY so we show the real capabilities per provider,
-        not MockProviderAdapter's capabilities for all of them.
-        """
         adapter_class = ADAPTER_REGISTRY.get(obj.adapter_key)
         if adapter_class:
             try:
-                # Instantiate with the provider to read capabilities
                 adapter = adapter_class(provider=obj)
                 caps = sorted(adapter.capabilities)
                 return ', '.join(caps)

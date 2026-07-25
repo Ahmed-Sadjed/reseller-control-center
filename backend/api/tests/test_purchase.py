@@ -39,8 +39,11 @@ class PurchaseTestBase(TestCase):
         )
 
         self.provider = Provider.objects.create(
-            name='Mock Prov', slug='mock-prov', adapter_key='mock', is_active=True,
+            name='Test Prov', slug='test-prov', adapter_key='hotplayer', is_active=True,
         )
+        self.provider.api_endpoint = 'http://provider.test/api'
+        self.provider.set_token('test-api-token-1234')
+        self.provider.save()
         self.category = Category.objects.create(name='Test', slug='test')
 
         # API-driven product (mock adapter produces fake credentials)
@@ -100,8 +103,13 @@ class TestIdempotencyRequired(PurchaseTestBase):
 class TestIdempotencyReplay(PurchaseTestBase):
     @patch('api.services.get_adapter_for_provider')
     def test_duplicate_key_returns_409_with_original_order(self, mock_get_adapter):
-        from api.providers.mock import MockProviderAdapter
-        mock_adapter = MockProviderAdapter(provider=self.api_product.provider)
+        mock_adapter = MagicMock()
+        mock_adapter.create.return_value = {
+            'external_id': 'cred-1',
+            'credentials': {'username': 'u1', 'secret_password': 'p1'},
+            'expires_at': timezone.now() + timedelta(days=30),
+            'raw_response': {},
+        }
         mock_get_adapter.return_value = mock_adapter
 
         headers = self._api_headers('dup-key')
@@ -116,8 +124,13 @@ class TestIdempotencyReplay(PurchaseTestBase):
 
     @patch('api.services.get_adapter_for_provider')
     def test_idempotency_scoped_per_user(self, mock_get_adapter):
-        from api.providers.mock import MockProviderAdapter
-        mock_adapter = MockProviderAdapter(provider=self.api_product.provider)
+        mock_adapter = MagicMock()
+        mock_adapter.create.return_value = {
+            'external_id': 'cred-2',
+            'credentials': {'username': 'u2', 'secret_password': 'p2'},
+            'expires_at': timezone.now() + timedelta(days=30),
+            'raw_response': {},
+        }
         mock_get_adapter.return_value = mock_adapter
 
         headers1 = self._api_headers('same-key')
@@ -158,8 +171,13 @@ class TestInsufficientCredits(PurchaseTestBase):
 class TestCreditIntegrity(PurchaseTestBase):
     @patch('api.services.get_adapter_for_provider')
     def test_reserve_phase_deducts_credits_atomically(self, mock_get_adapter):
-        from api.providers.mock import MockProviderAdapter
-        mock_adapter = MockProviderAdapter(provider=self.api_product.provider)
+        mock_adapter = MagicMock()
+        mock_adapter.create.return_value = {
+            'external_id': 'cred-3',
+            'credentials': {'username': 'u3', 'secret_password': 'p3'},
+            'expires_at': timezone.now() + timedelta(days=30),
+            'raw_response': {},
+        }
         mock_get_adapter.return_value = mock_adapter
 
         balance_before = CustomUser.objects.get(id=self.reseller.id).credit_balance
@@ -195,9 +213,10 @@ class TestCreditIntegrity(PurchaseTestBase):
 # ── VULN-3.6: Partial Fulfillment ──
 
 class TestPartialFulfillment(PurchaseTestBase):
-    @patch('api.providers.mock.MockProviderAdapter.create')
-    def test_partial_fulfillment_refunds_unprocessed_items(self, mock_create):
-        mock_create.side_effect = [
+    @patch('api.services.get_adapter_for_provider')
+    def test_partial_fulfillment_refunds_unprocessed_items(self, mock_get_adapter):
+        mock_adapter = MagicMock()
+        mock_adapter.create.side_effect = [
             {'external_id': 'cred-1', 'credentials': {'username': 'u1', 'secret_password': 'p1'},
              'expires_at': timezone.now() + timedelta(days=30), 'raw_response': {}},
             Exception('Provider error on item 2'),
@@ -214,14 +233,16 @@ class TestPartialFulfillment(PurchaseTestBase):
         expected_refund = balance_before - Decimal('20.00')
         self.assertEqual(reseller.credit_balance, expected_refund)
 
-    @patch('api.providers.mock.MockProviderAdapter.create')
-    def test_partial_fulfillment_credits_correct_refund_amount(self, mock_create):
-        mock_create.side_effect = [
+    @patch('api.services.get_adapter_for_provider')
+    def test_partial_fulfillment_credits_correct_refund_amount(self, mock_get_adapter):
+        mock_adapter = MagicMock()
+        mock_adapter.create.side_effect = [
             {'external_id': 'cred-1', 'credentials': {'username': 'u1', 'secret_password': 'p1'},
              'expires_at': timezone.now() + timedelta(days=30), 'raw_response': {}},
             Exception('Fail'),
             Exception('Fail'),
         ]
+        mock_get_adapter.return_value = mock_adapter
         balance_before = CustomUser.objects.get(id=self.reseller.id).credit_balance
         order = reserve_phase(self.reseller, self.api_variant, 3, 'partial-refund-math')
         credentials, failure = fulfill_sync(order)
@@ -237,9 +258,11 @@ class TestPartialFulfillment(PurchaseTestBase):
 # ── REL-1.3: Full Provider Failure → Refund + Quarantine ──
 
 class TestFullProviderFailure(PurchaseTestBase):
-    @patch('api.providers.mock.MockProviderAdapter.create')
-    def test_full_failure_refunds_and_quarantines(self, mock_create):
-        mock_create.side_effect = Exception('Provider completely down')
+    @patch('api.services.get_adapter_for_provider')
+    def test_full_failure_refunds_and_quarantines(self, mock_get_adapter):
+        mock_adapter = MagicMock()
+        mock_adapter.create.side_effect = Exception('Provider completely down')
+        mock_get_adapter.return_value = mock_adapter
         order = reserve_phase(self.reseller, self.api_variant, 2, 'full-fail-key')
         balance_before = CustomUser.objects.get(id=self.reseller.id).credit_balance
         credentials, failure = fulfill_sync(order)
@@ -250,9 +273,11 @@ class TestFullProviderFailure(PurchaseTestBase):
         reseller = CustomUser.objects.get(id=self.reseller.id)
         self.assertEqual(reseller.credit_balance, balance_before + Decimal('40.00'))
 
-    @patch('api.providers.mock.MockProviderAdapter.create')
-    def test_full_failure_refunds_all_and_marks_failed(self, mock_create):
-        mock_create.side_effect = Exception('Provider completely down')
+    @patch('api.services.get_adapter_for_provider')
+    def test_full_failure_refunds_all_and_marks_failed(self, mock_get_adapter):
+        mock_adapter = MagicMock()
+        mock_adapter.create.side_effect = Exception('Provider completely down')
+        mock_get_adapter.return_value = mock_adapter
         balance_before = CustomUser.objects.get(id=self.reseller.id).credit_balance
         order = reserve_phase(self.reseller, self.api_variant, 2, 'quarantine-test')
         credentials, failure = fulfill_sync(order)

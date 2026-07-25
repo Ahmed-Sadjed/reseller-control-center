@@ -39,8 +39,11 @@ class ViewsTestBase(TestCase):
         self.auth_client.force_authenticate(user=self.reseller)
 
         self.provider = Provider.objects.create(
-            name='Mock Provider', slug='mock-prov', adapter_key='mock', is_active=True,
+            name='Test Provider', slug='test-prov', adapter_key='hotplayer', is_active=True,
         )
+        self.provider.api_endpoint = 'http://provider.test/api'
+        self.provider.set_token('test-token')
+        self.provider.save()
         self.provider2 = Provider.objects.create(
             name='HotPlayer', slug='hotplayer', adapter_key='hotplayer', is_active=True,
         )
