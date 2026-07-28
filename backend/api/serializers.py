@@ -16,20 +16,26 @@ class UserProfileSerializer(serializers.ModelSerializer):
 
 
 class CategorySerializer(serializers.ModelSerializer):
-    product_count = serializers.SerializerMethodField()
+    product_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Category
         fields = ['id', 'name', 'slug', 'description', 'image', 'is_active',
                   'sort_order', 'product_count']
 
-    def get_product_count(self, obj):
-        return getattr(obj, 'product_count', obj.products.filter(is_active=True).count())
+
+class PublicCategorySerializer(serializers.ModelSerializer):
+    """Minimal serializer for public storefront - no description, sort_order, is_active."""
+    product_count = serializers.IntegerField(read_only=True, default=0)
+
+    class Meta:
+        model = Category
+        fields = ['id', 'name', 'slug', 'image', 'product_count']
 
 
 class ProductVariantSerializer(serializers.ModelSerializer):
     display_name = serializers.SerializerMethodField()
-    stock_count = serializers.SerializerMethodField()
+    stock_count = serializers.IntegerField(read_only=True, default=None)
 
     class Meta:
         model = ProductVariant
@@ -41,11 +47,6 @@ class ProductVariantSerializer(serializers.ModelSerializer):
             return 'Lifetime'
         return obj.get_duration_months_display()
 
-    def get_stock_count(self, obj):
-        if not obj.product.is_manual:
-            return None
-        return getattr(obj, 'stock_count', 0)
-
 
 class ProductSerializer(serializers.ModelSerializer):
     variants = serializers.SerializerMethodField()
@@ -54,7 +55,7 @@ class ProductSerializer(serializers.ModelSerializer):
     provider_name = serializers.CharField(source='provider.name', read_only=True)
     provider_key = serializers.CharField(source='provider.adapter_key', read_only=True)
     thumbnail_url = serializers.SerializerMethodField()
-    available_credentials = serializers.SerializerMethodField()
+    available_credentials = serializers.IntegerField(read_only=True, default=None)
 
     class Meta:
         model = Product
@@ -75,10 +76,31 @@ class ProductSerializer(serializers.ModelSerializer):
         except Exception:
             return None
 
-    def get_available_credentials(self, obj):
-        if not obj.is_manual:
+
+class PublicProductSerializer(serializers.ModelSerializer):
+    """Minimal serializer for public storefront - no admin/metadata fields."""
+    category_name = serializers.CharField(source='category.name', read_only=True)
+    category_slug = serializers.CharField(source='category.slug', read_only=True)
+    thumbnail_url = serializers.SerializerMethodField()
+    variants = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Product
+        fields = ['id', 'name', 'category_name', 'category_slug', 'thumbnail_url',
+                  'is_manual', 'price_in_credits', 'duration_months', 'external_pack_id',
+                  'variants', 'created_at']
+
+    def get_thumbnail_url(self, obj):
+        try:
+            return obj.image.url if obj.image else None
+        except Exception:
             return None
-        return getattr(obj, 'available_credentials', 0)
+
+    def get_variants(self, obj):
+        active = getattr(obj, 'active_variants', None)
+        if active is not None:
+            return ProductVariantSerializer(active, many=True).data
+        return ProductVariantSerializer(obj.variants.filter(is_active=True), many=True).data
 
 
 class PurchaseSerializer(serializers.Serializer):

@@ -39,11 +39,8 @@ class PurchaseTestBase(TestCase):
         )
 
         self.provider = Provider.objects.create(
-            name='Test Prov', slug='test-prov', adapter_key='hotplayer', is_active=True,
+            name='Test Prov', slug='test-prov', adapter_key='golden_api', is_active=True,
         )
-        self.provider.api_endpoint = 'http://provider.test/api'
-        self.provider.set_token('test-api-token-1234')
-        self.provider.save()
         self.category = Category.objects.create(name='Test', slug='test')
 
         # API-driven product (mock adapter produces fake credentials)

@@ -1,5 +1,6 @@
 from decimal import Decimal
 from datetime import timedelta
+from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Sum, Count, Q, F
 from django.db.models.functions import TruncMonth
@@ -9,7 +10,12 @@ from .models import ManualProductCredential
 
 
 def get_dashboard_stats():
-    """Compute overview dashboard statistics using aggregated queries."""
+    """Compute overview dashboard statistics using aggregated queries (cached 120s)."""
+    cache_key = 'dashboard_stats'
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+
     reseller_stats = CustomUser.objects.filter(role='RESELLER').aggregate(
         total=Count('id'),
         active=Count('id', filter=Q(is_active=True)),
@@ -24,7 +30,7 @@ def get_dashboard_stats():
         available=Count('id', filter=Q(status='available')),
     )
 
-    return {
+    result = {
         'total_resellers': reseller_stats['total'],
         'active_resellers': reseller_stats['active'],
         'total_orders': order_stats['total'],
@@ -33,11 +39,18 @@ def get_dashboard_stats():
         'total_credentials': cred_stats['total'],
         'available_credentials': cred_stats['available'],
     }
+    cache.set(cache_key, result, 120)
+    return result
 
 
 def get_top_resellers(limit=10):
-    """Return top resellers ranked by completed order revenue."""
-    return (
+    """Return top resellers ranked by completed order revenue (cached 120s)."""
+    cache_key = f'dashboard_top_resellers:{limit}'
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+
+    result = list(
         CustomUser.objects.filter(role='RESELLER')
         .annotate(
             order_count=Count('orders', filter=Q(orders__status='COMPLETED')),
@@ -45,6 +58,8 @@ def get_top_resellers(limit=10):
         )
         .order_by('-total_revenue')[:limit]
     )
+    cache.set(cache_key, result, 120)
+    return result
 
 
 def get_recent_activity(limit=20):
@@ -110,14 +125,19 @@ def get_revenue_chart_data(months=12):
 
 
 def get_provider_health():
-    """Return health status for each active provider using aggregated queries."""
+    """Return health status for each active provider using aggregated queries (cached 60s)."""
+    cache_key = 'dashboard_provider_health'
+    cached = cache.get(cache_key)
+    if cached:
+        return cached
+
     since_24h = timezone.now() - timedelta(hours=24)
     providers = Provider.objects.filter(is_active=True).annotate(
         orders_24h=Count('products__orders', filter=Q(products__orders__created_at__gte=since_24h), distinct=True),
         failed_24h=Count('products__orders', filter=Q(products__orders__status='FAILED', products__orders__created_at__gte=since_24h), distinct=True),
     ).values('id', 'name', 'adapter_key', 'is_active', 'orders_24h', 'failed_24h')
 
-    return [
+    result = [
         {
             'id': p['id'],
             'name': p['name'],
@@ -129,6 +149,8 @@ def get_provider_health():
         }
         for p in providers
     ]
+    cache.set(cache_key, result, 60)
+    return result
 
 
 @transaction.atomic

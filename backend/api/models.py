@@ -26,6 +26,7 @@ class CustomUser(AbstractUser):
     class Meta:
         indexes = [
             models.Index(fields=['role']),
+            models.Index(fields=['role', 'is_active']),
         ]
 
     def __str__(self):
@@ -89,6 +90,14 @@ class Category(models.Model):
     class Meta:
         ordering = ['sort_order', 'name']
         verbose_name_plural = 'Categories'
+        indexes = [
+            models.Index(fields=['is_active', 'sort_order']),
+            models.Index(fields=['name']),
+        ]
+        indexes = [
+            models.Index(fields=['is_active', 'sort_order']),
+            models.Index(fields=['is_active', 'name']),
+        ]
 
     def __str__(self):
         return self.name
@@ -160,6 +169,8 @@ class Product(models.Model):
         indexes = [
             models.Index(fields=['is_active']),
             models.Index(fields=['is_active', 'category']),
+            models.Index(fields=['is_active', 'provider']),
+            models.Index(fields=['is_active', 'is_manual']),
             GinIndex(fields=['search_vector']),
         ]
 
@@ -218,6 +229,10 @@ class Order(models.Model):
     class Meta:
         indexes = [
             models.Index(fields=['reseller', '-created_at']),
+            models.Index(fields=['status']),
+            models.Index(fields=['status', '-created_at']),
+            models.Index(fields=['reseller', 'status']),
+            models.Index(fields=['product', '-created_at']),
         ]
         unique_together = ['reseller', 'idempotency_key']
 

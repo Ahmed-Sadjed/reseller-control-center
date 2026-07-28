@@ -39,11 +39,8 @@ class ViewsTestBase(TestCase):
         self.auth_client.force_authenticate(user=self.reseller)
 
         self.provider = Provider.objects.create(
-            name='Test Provider', slug='test-prov', adapter_key='hotplayer', is_active=True,
+            name='Test Provider', slug='test-prov', adapter_key='golden_api', is_active=True,
         )
-        self.provider.api_endpoint = 'http://provider.test/api'
-        self.provider.set_token('test-token')
-        self.provider.save()
         self.provider2 = Provider.objects.create(
             name='HotPlayer', slug='hotplayer', adapter_key='hotplayer', is_active=True,
         )
@@ -388,7 +385,11 @@ class TestMeView(ViewsTestBase):
 
 
 class TestHealthCheck(ViewsTestBase):
-    def test_health_check_allow_any(self):
+    @patch('api.views.cache')
+    @patch('redis.Redis.ping')
+    def test_health_check_allow_any(self, mock_ping, mock_cache):
+        mock_ping.return_value = True
+        mock_cache.get.return_value = 1
         resp = self.client.get(reverse('health'))
         self.assertEqual(resp.status_code, status.HTTP_200_OK)
         self.assertIn('status', resp.data)

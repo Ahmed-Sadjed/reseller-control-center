@@ -47,11 +47,8 @@ class AuthTestBase(TestCase):
         )
 
         self.provider = Provider.objects.create(
-            name='Test Provider', slug='test-provider', adapter_key='hotplayer', is_active=True,
+            name='Test Provider', slug='test-provider', adapter_key='golden_api', is_active=True,
         )
-        self.provider.api_endpoint = 'http://provider.test/api'
-        self.provider.set_token('test-token')
-        self.provider.save()
 
         self.category = Category.objects.create(name='Test Cat', slug='test-cat')
         self.product = Product.objects.create(

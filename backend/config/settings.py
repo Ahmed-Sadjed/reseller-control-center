@@ -18,6 +18,8 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = os.environ.get('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 
+SILK_ENABLED = os.getenv('ENABLE_SILK', 'False') == 'True'
+
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -27,7 +29,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'rest_framework',
-    'silk',
     'rest_framework_simplejwt',
     'rest_framework_simplejwt.token_blacklist',
     'django_rq',
@@ -38,19 +39,25 @@ INSTALLED_APPS = [
     'api.apps.ApiConfig',
     'dashboard.apps.DashboardConfig',
 ]
+if SILK_ENABLED:
+    INSTALLED_APPS.append('silk')
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'corsheaders.middleware.CorsMiddleware',
-    'silk.middleware.SilkyMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+if SILK_ENABLED:
+    MIDDLEWARE.insert(
+        MIDDLEWARE.index('django.middleware.common.CommonMiddleware'),
+        'silk.middleware.SilkyMiddleware',
+    )
 
 ROOT_URLCONF = 'config.urls'
 
@@ -75,7 +82,7 @@ ASGI_APPLICATION = 'config.asgi.application'
 
 # DATABASE configuration: support DATABASE_URL (Neon) or legacy DB_* envs
 DATABASE_URL = os.environ.get('DATABASE_URL')
-CONN_MAX_AGE = int(os.environ.get('CONN_MAX_AGE', 60))
+CONN_MAX_AGE = int(os.environ.get('CONN_MAX_AGE', 600))
 if DATABASE_URL:
     # DATABASE_URL like: postgres://user:pass@host:port/dbname?sslmode=require
     url = urlparse(DATABASE_URL)
@@ -272,7 +279,7 @@ LOGGING = {
 }
 
 # Django Silk Configuration (gated by ENABLE_SILK env var)
-if os.getenv('ENABLE_SILK', 'False') == 'True':
+if SILK_ENABLED:
     SILKY_AUTHENTICATION = True
     SILKY_AUTHORISATION = True
 

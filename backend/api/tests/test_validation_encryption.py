@@ -30,11 +30,8 @@ class ValidationTestBase(TestCase):
         self.auth_client.force_authenticate(user=self.reseller)
 
         self.provider = Provider.objects.create(
-            name='Test Prov', slug='test-prov', adapter_key='hotplayer', is_active=True,
+            name='Test Prov', slug='test-prov', adapter_key='golden_api', is_active=True,
         )
-        self.provider.api_endpoint = 'http://provider.test/api'
-        self.provider.set_token('test-token')
-        self.provider.save()
         self.category = Category.objects.create(name='ValCat', slug='val-cat')
         self.product = Product.objects.create(
             name='Test Product', category=self.category, provider=self.provider,

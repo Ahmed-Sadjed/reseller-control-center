@@ -22,8 +22,8 @@ class ResellerListSerializer(serializers.ModelSerializer):
 
 
 class ResellerDetailSerializer(serializers.ModelSerializer):
-    order_count = serializers.SerializerMethodField()
-    total_revenue = serializers.SerializerMethodField()
+    order_count = serializers.IntegerField(read_only=True, default=0)
+    total_revenue = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True, default=Decimal('0.00'))
     created_by_username = serializers.CharField(source='created_by.username', read_only=True, default=None)
 
     class Meta:
@@ -34,16 +34,6 @@ class ResellerDetailSerializer(serializers.ModelSerializer):
             'created_by', 'created_by_username',
             'order_count', 'total_revenue',
         ]
-
-    def get_order_count(self, obj):
-        return obj.orders.count()
-
-    def get_total_revenue(self, obj):
-        from django.db.models import Sum
-        total = obj.orders.filter(status='COMPLETED').aggregate(
-            total=Sum('total_credits')
-        )['total']
-        return total or Decimal('0.00')
 
 
 class ResellerCreateSerializer(serializers.Serializer):
@@ -277,15 +267,12 @@ class WhatsAppOrderSerializer(serializers.ModelSerializer):
 # ──────────────────────────────────────────────
 
 class CategorySerializer(serializers.ModelSerializer):
-    product_count = serializers.SerializerMethodField()
+    product_count = serializers.IntegerField(read_only=True, default=0)
 
     class Meta:
         model = Category
         fields = ['id', 'name', 'slug', 'description', 'image', 'is_active', 'sort_order', 'product_count']
         read_only_fields = ['slug']
-
-    def get_product_count(self, obj):
-        return getattr(obj, 'product_count', obj.products.count())
 
     def create(self, validated_data):
         from django.utils.text import slugify
@@ -333,9 +320,9 @@ class ProductListSerializer(serializers.ModelSerializer):
     category_name = serializers.CharField(source='category.name', read_only=True, default=None)
     provider_name = serializers.CharField(source='provider.name', read_only=True, default=None)
     provider_key = serializers.CharField(source='provider.adapter_key', read_only=True, default=None)
-    variant_count = serializers.SerializerMethodField()
-    total_credentials = serializers.SerializerMethodField()
-    available_credentials = serializers.SerializerMethodField()
+    variant_count = serializers.IntegerField(read_only=True, default=0)
+    total_credentials = serializers.IntegerField(read_only=True, default=None)
+    available_credentials = serializers.IntegerField(read_only=True, default=None)
     product_type = serializers.SerializerMethodField()
     image_url = serializers.SerializerMethodField()
     class Meta:
@@ -347,19 +334,6 @@ class ProductListSerializer(serializers.ModelSerializer):
             'image_url', 'product_type', 'variant_count', 'total_credentials',
             'available_credentials', 'created_at', 'updated_at',
         ]
-
-    def get_variant_count(self, obj):
-        return getattr(obj, 'variant_count', 0)
-
-    def get_total_credentials(self, obj):
-        if obj.is_manual:
-            return getattr(obj, 'total_credentials', None)
-        return None
-
-    def get_available_credentials(self, obj):
-        if obj.is_manual:
-            return getattr(obj, 'available_credentials', None)
-        return None
 
     def get_product_type(self, obj):
         if obj.is_manual:

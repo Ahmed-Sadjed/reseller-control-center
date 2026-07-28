@@ -21,6 +21,7 @@ from .models import Product, ProductVariant, Order, Credential, Category, Provid
 from .providers import get_adapter_for_provider
 from .serializers import (
     UserProfileSerializer, CategorySerializer, ProductSerializer,
+    PublicCategorySerializer, PublicProductSerializer,
     PurchaseSerializer, OrderListSerializer, OrderDetailSerializer,
     CredentialSerializer, CredentialListSerializer, OrderStatusSerializer,
 )
@@ -32,8 +33,10 @@ from .device_services import (
 
 
 def _cache_key(prefix, request):
+    from .signals import get_catalog_version
+    version = get_catalog_version()
     params = sorted(request.query_params.items())
-    return f'{prefix}:{md5(str(params).encode()).hexdigest()}'
+    return f'{prefix}:v{version}:{md5(str(params).encode()).hexdigest()}'
 
 
 class LoginView(TokenObtainPairView):
@@ -71,14 +74,16 @@ class MeView(APIView):
 
 class CategoryListView(APIView):
     def get(self, request):
-        cache_key = 'category_list'
+        from .signals import get_catalog_version
+        version = get_catalog_version()
+        cache_key = f'category_list:v{version}'
         cached = cache.get(cache_key)
         if cached:
             return Response(cached)
         categories = Category.objects.filter(is_active=True).annotate(
             product_count=Count('products', filter=Q(products__is_active=True)),
-        )
-        serializer = CategorySerializer(categories, many=True)
+        ).only('id', 'name', 'slug', 'description', 'image', 'is_active', 'sort_order')
+        serializer = PublicCategorySerializer(categories, many=True)
         cache.set(cache_key, serializer.data, 600)
         return Response(serializer.data)
 
@@ -96,7 +101,7 @@ class ProductListView(APIView):
             Prefetch('variants', queryset=ProductVariant.objects.filter(is_active=True).annotate(
                 stock_count=Count('manual_credentials', filter=Q(manual_credentials__status='available'), distinct=True),
             ), to_attr='active_variants'),
-        )
+        ).only('id', 'name', 'category_id', 'provider_id', 'description', 'image', 'is_active', 'is_manual', 'price_in_credits', 'external_pack_id', 'duration_months', 'search_vector', 'created_at', 'updated_at')
 
         search = request.query_params.get('search', '').strip()
         if search:
@@ -118,11 +123,11 @@ class ProductListView(APIView):
 
         page = self.paginate_queryset(products, request)
         if page is not None:
-            serializer = ProductSerializer(page, many=True)
+            serializer = PublicProductSerializer(page, many=True)
             response = self.get_paginated_response(serializer.data)
             cache.set(cache_key, response.data, 60)
             return response
-        serializer = ProductSerializer(products, many=True)
+        serializer = PublicProductSerializer(products, many=True)
         cache.set(cache_key, serializer.data, 60)
         return Response(serializer.data)
 
@@ -211,7 +216,9 @@ class PurchaseView(APIView):
 
 class OrderListView(APIView):
     def get(self, request):
-        orders = Order.objects.filter(reseller=request.user).order_by('-created_at')
+        orders = Order.objects.filter(reseller=request.user).select_related(
+            'product', 'variant',
+        ).order_by('-created_at')
         page = self.paginate_queryset(orders, request)
         if page is not None:
             serializer = OrderListSerializer(page, many=True)
@@ -349,6 +356,15 @@ class CredentialListView(APIView):
             order__status=Order.Status.COMPLETED,
         ).select_related(
             'order__product__provider', 'order__variant'
+        ).only(
+            'id', 'streaming_username', 'm3u_url', 'data', 'expires_at',
+            'is_revoked', 'created_at',
+            'order__uuid', 'order__created_at', 'order__product_name_at_purchase',
+            'order__product_id',
+            'order__product__id', 'order__product__provider_id',
+            'order__product__provider__adapter_key',
+            'order__product__provider__extra_config',
+            'order__variant__id',
         ).order_by('-created_at')
 
         provider = request.query_params.get('provider')

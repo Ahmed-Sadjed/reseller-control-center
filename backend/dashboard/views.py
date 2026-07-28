@@ -1,5 +1,6 @@
 import logging
 from decimal import Decimal
+from django.core.cache import cache
 from django.db.models import Count, Sum, Q, Prefetch
 from django.shortcuts import get_object_or_404
 from rest_framework import status
@@ -59,6 +60,7 @@ class ResellerListCreateView(DashboardPaginationMixin, APIView):
     def get(self, request):
         resellers = (
             CustomUser.objects.filter(role='RESELLER')
+            .defer('password', 'last_login_ip', 'whatsapp_phone')
             .annotate(
                 order_count=Count('orders', filter=Q(orders__status='COMPLETED')),
                 total_revenue=Sum('orders__total_credits', filter=Q(orders__status='COMPLETED')),
@@ -126,7 +128,13 @@ class ResellerDetailView(APIView):
     permission_classes = [IsSuperAdmin]
 
     def get(self, request, pk):
-        reseller = get_object_or_404(CustomUser, pk=pk, role='RESELLER')
+        reseller = get_object_or_404(
+            CustomUser.objects.filter(role='RESELLER').select_related('created_by').annotate(
+                order_count=Count('orders', filter=Q(orders__status='COMPLETED')),
+                total_revenue=Sum('orders__total_credits', filter=Q(orders__status='COMPLETED')),
+            ),
+            pk=pk,
+        )
         serializer = ResellerDetailSerializer(reseller)
         return Response(serializer.data)
 
@@ -285,11 +293,11 @@ class ManualProductDetailView(DashboardPaginationMixin, APIView):
                 Q(assigned_to__username__icontains=search)
             )
 
-        stats = {
-            'total': credentials.count(),
-            'available': ManualProductCredential.objects.filter(product=product, status='available').count(),
-            'used': ManualProductCredential.objects.filter(product=product, status='used').count(),
-        }
+        stats = ManualProductCredential.objects.filter(product=product).aggregate(
+            total=Count('id'),
+            available=Count('id', filter=Q(status='available')),
+            used=Count('id', filter=Q(status='used')),
+        )
 
         variants = ProductVariant.objects.filter(product=product).values(
             'id', 'duration_months', 'is_lifetime', 'price_in_credits',
@@ -365,9 +373,9 @@ class CredentialBulkCreateView(APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         credentials_data = serializer.validated_data['credentials']
-        created = []
+
+        # Phase 1: Validate all items first (fail fast before any DB writes)
         for item_data in credentials_data:
-            # Validate each item against the product context
             item_serializer = CredentialCreateSerializer(
                 data=item_data, context={'product': product},
             )
@@ -377,10 +385,18 @@ class CredentialBulkCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            variant_id = item_data.get('variant_id')
-            variant = ProductVariant.objects.get(id=variant_id) if variant_id else None
+        # Phase 2: Prefetch all needed variants in one query
+        variant_ids = [d['variant_id'] for d in credentials_data if d.get('variant_id')]
+        variants_map = {}
+        if variant_ids:
+            variants_map = {v.id: v for v in ProductVariant.objects.filter(id__in=variant_ids)}
 
-            credential = ManualProductCredential.objects.create(
+        # Phase 3: Build credential objects
+        objs = []
+        for item_data in credentials_data:
+            variant_id = item_data.get('variant_id')
+            variant = variants_map.get(variant_id) if variant_id else None
+            objs.append(ManualProductCredential(
                 product=product,
                 variant=variant,
                 credential_type=product.credential_type,
@@ -390,8 +406,10 @@ class CredentialBulkCreateView(APIView):
                 notes=item_data.get('notes', ''),
                 expires_at=item_data.get('expires_at'),
                 created_by=request.user,
-            )
-            created.append(credential)
+            ))
+
+        # Phase 4: Single batch INSERT
+        created = ManualProductCredential.objects.bulk_create(objs)
 
         return Response({
             'count': len(created),
@@ -556,7 +574,9 @@ class AdminProductListView(DashboardPaginationMixin, APIView):
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
-        products = Product.objects.select_related('category', 'provider').prefetch_related('variants')
+        products = Product.objects.select_related('category', 'provider').defer(
+            'description', 'search_vector',
+        ).prefetch_related('variants')
 
         search = request.query_params.get('search', '').strip()
         if search:
@@ -676,10 +696,15 @@ class CategoryListView(APIView):
     permission_classes = [IsSuperAdmin]
 
     def get(self, request):
+        cache_key = 'dashboard_category_list'
+        cached = cache.get(cache_key)
+        if cached:
+            return Response(cached)
         categories = Category.objects.all().annotate(
             product_count=Count('products'),
         ).order_by('sort_order', 'name')
         serializer = CategorySerializer(categories, many=True)
+        cache.set(cache_key, serializer.data, 300)
         return Response(serializer.data)
 
 

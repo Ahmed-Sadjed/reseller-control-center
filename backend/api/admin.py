@@ -175,6 +175,10 @@ class ProductAdmin(admin.ModelAdmin):
     )
     actions = ['archive_products']
 
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs.select_related('category', 'provider').prefetch_related('variants', 'manual_credentials')
+
     def image_tag(self, obj):
         if obj.image:
             return format_html('<img src="{}" style="max-height:100px;border-radius:4px;" />', obj.image.url)

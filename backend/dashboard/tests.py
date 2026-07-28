@@ -56,7 +56,7 @@ class DashboardTestBase(TestCase):
         self.provider = Provider.objects.create(
             name='Test Provider',
             slug='test-provider',
-            adapter_key='hotplayer',
+            adapter_key='golden_api',
             is_active=True,
         )
 

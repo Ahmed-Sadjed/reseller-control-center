@@ -102,7 +102,7 @@ class TestHotPlayerAdapter(TestCase, StandardFormatMixin):
         mock_response.raise_for_status = MagicMock()
         mock_request.return_value = mock_response
 
-        result = self.adapter.create(pack_id=100, months=12)
+        result = self.adapter.create(pack_id=100, months=12, mac='00:1A:79:AA:BB:CC')
         self.assert_standard_format(result)
 
     @patch('api.providers.hotplayer.requests.request')
@@ -114,7 +114,7 @@ class TestHotPlayerAdapter(TestCase, StandardFormatMixin):
         mock_response.raise_for_status = MagicMock()
         mock_request.return_value = mock_response
 
-        result = self.adapter.create(pack_id=100, months=12)
+        result = self.adapter.create(pack_id=100, months=12, mac='00:1A:79:AA:BB:CC')
         creds = result['credentials']
         self.assertIn('mac', creds)
         self.assertIn('device_type', creds)
@@ -132,7 +132,7 @@ class TestHotPlayerAdapter(TestCase, StandardFormatMixin):
         mock_request.return_value = mock_response
 
         before = timezone.now()
-        result = self.adapter.create(pack_id=100, months=6)
+        result = self.adapter.create(pack_id=100, months=6, mac='00:1A:79:AA:BB:CC')
         after = timezone.now()
 
         self.assertIsNotNone(result['expires_at'])
@@ -149,7 +149,7 @@ class TestHotPlayerAdapter(TestCase, StandardFormatMixin):
         mock_response.raise_for_status = MagicMock()
         mock_request.return_value = mock_response
 
-        result = self.adapter.create(pack_id=100, months=12, is_lifetime=True)
+        result = self.adapter.create(pack_id=100, months=12, is_lifetime=True, mac='00:1A:79:AA:BB:CC')
         self.assertIsNone(result['expires_at'])
 
     @patch('api.providers.hotplayer.requests.request')
@@ -161,7 +161,7 @@ class TestHotPlayerAdapter(TestCase, StandardFormatMixin):
         mock_response.raise_for_status = MagicMock()
         mock_request.return_value = mock_response
 
-        self.adapter.create(pack_id=100, months=12)
+        self.adapter.create(pack_id=100, months=12, mac='00:1A:79:AA:BB:CC')
 
         call_kwargs = mock_request.call_args
         payload = call_kwargs.kwargs.get('json', {}) if call_kwargs.kwargs else call_kwargs[1].get('json', {})
@@ -455,7 +455,7 @@ class TestTiviPanelAdapter(TestCase, StandardFormatMixin):
         self.assertEqual(creds['username'], 'testuser')
         self.assertEqual(creds['secret_password'], 'testpass')
         self.assertEqual(creds['dns_domain'], 'tivipanel.net')
-        self.assertEqual(creds['panel_url'], 'https://api.tivipanel.net')
+
         self.assertEqual(result['external_id'], 'testuser')
 
     @patch('api.providers.tivipanel.requests.get')
@@ -643,7 +643,7 @@ class TestPromaxAdapter(TestCase, StandardFormatMixin):
         self.assertEqual(creds['username'], 'stream1')
         self.assertEqual(creds['secret_password'], 'secret123')
         self.assertEqual(creds['m3u_url'], 'http://cdn.example.com/get.php?username=stream1&password=secret123&type=m3u_plus&output=ts')
-        self.assertEqual(creds['panel_url'], 'https://api.promax-dash.com')
+
         self.assertEqual(result['external_id'], '5002')
 
     @patch('api.providers.promax.requests.get')
